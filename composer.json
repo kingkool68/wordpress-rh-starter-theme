@@ -3,12 +3,12 @@
 	"description": "A sophisticated WordPress starter theme made by Russell Heimlich",
 	"require": {
 		"php": "^8.0",
-		"voku/simple_html_dom": "^4.8"
+		"voku/simple_html_dom": "^5.1"
 	},
 	"require-dev": {
 		"phpcompatibility/phpcompatibility-wp": "^2.1",
 		"wp-coding-standards/wpcs": "^3.0.0",
-		"php-stubs/wordpress-stubs": "^6.0",
+		"php-stubs/wordpress-stubs": "^7.0",
 		"php-stubs/acf-pro-stubs": "^6.0"
 	},
 	"config": {
