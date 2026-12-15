@@ -19,10 +19,7 @@ import postcss from 'gulp-postcss'; // Run PostCSS tasks
 import sortMediaQueries from 'postcss-sort-media-queries'; // Merge similiar media queries
 
 // JS related plugins.
-import { createGulpEsbuild } from 'gulp-esbuild';
-var esbuild = createGulpEsbuild({
-	pipe: true,
-});
+import { gulpEsbuild as esbuild } from 'gulp-esbuild';
 
 // Utility related plugins.
 import fs from 'fs'; // The filesystem for manipulating files
@@ -164,56 +161,74 @@ gulp.task(
 /**
  * Compile JavaScript files using esbuild
  */
-gulp.task('scripts', function () {
+gulp.task('scripts', async function () {
 	let hadError = false;
 	let pathMapping = {};
-	return gulp
-		.src(config.scriptSRC)
-		.pipe(
-			plumber({
-				errorHandler: function (err) {
-					hadError = true;
-					logError(err.message);
-					this.emit('end'); // End stream if error is found
-				},
-			})
-		)
-		.pipe(
-			rename(function (path) {
-				let key = cleanJSBasename(path.basename);
-				pathMapping[key] = path.dirname;
-				return path;
-			})
-		)
-		.pipe(
-			esbuild({
-				bundle: true,
-				minify: true,
-				sourcemap: true,
-				target: ['es2015'],
-				loader: { '.js': 'js' },
-			})
-		)
-		.pipe(lineec()) // Consistent Line Endings for non UNIX systems
-		.pipe(
-			// Maybe fix paths that the esbuild step clobbers?
-			rename(function (path) {
-				let key = cleanJSBasename(path.basename);
-				if (pathMapping[key]) {
-					path.dirname = pathMapping[key];
+	const entryPoints = [];
+
+	await new Promise((resolve, reject) => {
+		gulp.src(config.scriptSRC, { read: false })
+			.on('data', (file) => entryPoints.push(file.path))
+			.on('end', resolve)
+			.on('error', reject);
+	});
+
+	if (entryPoints.length === 0) {
+		logSuccess('🛠️');
+		return;
+	}
+
+	return new Promise((resolve, reject) => {
+		gulp.src(config.scriptSRC)
+			.pipe(
+				plumber({
+					errorHandler: function (err) {
+						hadError = true;
+						logError(err.message);
+						this.emit('end'); // End stream if error is found
+					},
+				})
+			)
+			.pipe(
+				rename(function (path) {
+					let key = cleanJSBasename(path.basename);
+					pathMapping[key] = path.dirname;
+					return path;
+				})
+			)
+			.pipe(
+				esbuild({
+					entryPoints,
+					bundle: true,
+					minify: true,
+					sourcemap: true,
+					target: ['es2015'],
+					loader: { '.js': 'js' },
+				})
+			)
+			.pipe(lineec()) // Consistent Line Endings for non UNIX systems
+			.pipe(
+				// Maybe fix paths that the esbuild step clobbers?
+				rename(function (path) {
+					let key = cleanJSBasename(path.basename);
+					if (pathMapping[key]) {
+						path.dirname = pathMapping[key];
+					}
+					if (path.extname === '.js') {
+						path.basename = path.basename.replace('.src', '');
+					}
+					return path;
+				})
+			)
+			.pipe(gulp.dest(config.scriptDest))
+			.on('finish', () => {
+				if (!hadError) {
+					logSuccess('🛠️');
 				}
-				if (path.extname === '.js') {
-					path.basename = path.basename.replace('.src', '');
-				}
-				return path;
+				resolve();
 			})
-		)
-		.pipe(gulp.dest(config.scriptDest))
-		.on('finish', () => {
-			if (!hadError) {
-				logSuccess('🛠️');
-			}
-		});
+			.on('error', reject);
+	});
 });
 
 /**
